@@ -52,6 +52,17 @@ main{display:grid;grid-template-columns:250px minmax(420px,1fr) 300px;gap:12px;p
 .fr.hit{border-color:var(--red)}
 .fr.hit.on{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--red)}
 .fr .hb{position:absolute;left:4px;top:4px;background:var(--red);color:#fff;font-size:11px;font-weight:700;border-radius:6px;padding:0 5px;pointer-events:none}
+#calls{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.chip{display:flex;align-items:center;gap:6px;background:#3a1d22;border:1px solid var(--red);border-radius:16px;padding:2px 4px 2px 10px;font-size:13px}
+.chip small{color:#ffb3b8}
+.chip button{padding:0 6px;border-radius:50%;border:none;background:#0006;line-height:20px}
+#cmdTbl{width:100%;border-collapse:collapse;font-size:13px}
+#cmdTbl th{color:var(--mut);font-weight:700;text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--pan)}
+#cmdTbl td{padding:3px 6px;border-bottom:1px solid #2a2333}
+#cmdTbl input[type=text],#cmdTbl select{width:100%;padding:3px 6px}
+#cmdTbl td.id{color:var(--acc);font-weight:700;width:44px}
+#cmdTbl td.used{color:var(--mut);width:70px;font-size:12px}
+#cmdWrap{max-height:320px;overflow:auto}
 #tl{width:100%;height:46px;display:block;margin-top:6px;border-radius:8px;background:#1a1521;cursor:pointer}
 button.hitOn{background:#6b1f24;border-color:var(--red);color:#fff}
 #strip.over{outline:2px dashed var(--ok);outline-offset:2px}
@@ -125,6 +136,10 @@ button.hitOn{background:#6b1f24;border-color:var(--red);color:#fff}
       <button id="msAll">時間套用到整個動作</button>
       <button id="hitBtn" title="快捷鍵 H">⚔ 設為作用幀</button>
     </div>
+    <div id="callBox">
+      <div class="row"><span>作用參數</span><select id="callPick" style="flex:1;min-width:0"></select><button id="callAdd">加入</button><small id="callCnt" style="color:var(--mut)"></small></div>
+      <div id="calls"></div>
+    </div>
     <div class="row">
       <button id="onion" class="on">殘影：上一張</button>
       <button id="onionAll">殘影：全部</button>
@@ -184,8 +199,15 @@ button.hitOn{background:#6b1f24;border-color:var(--red);color:#fff}
       <div id="sheetWrap"><canvas id="sheet"></canvas></div>
       <p class="hint">開圖後會自動去背、切出每一個圖案放進素材庫。藍框＝在素材庫，灰色虛線＝已從素材庫拿掉（<b>點兩下</b>放回去），黃框＝這個動作用到。在空白處<b>拖曳</b>可以自己框一個圖塊；<b>右鍵</b>圖塊從素材庫拿掉；<span class="kbd">Alt</span>＋點吸取背景色。合併距離越大，離得近的小零件（汗滴、星星）越會算成同一張。圖塊框住的是整個圖案，不裁掉畫到的部分，也不縮放。也可以直接把圖片拖進這一區。</p>
     </section>
+    <section class="pan full" id="cmdPan">
+      <h2>指令表（作用幀可以呼叫的指令，最多 256 條）<span id="cmdCount" style="font-weight:400;color:var(--tx)"></span></h2>
+      <div id="cmdWrap"><table id="cmdTbl"><thead><tr><th>編號</th><th style="width:22%">名稱</th><th style="width:130px">類型</th><th>內容</th><th>用到</th><th></th></tr></thead><tbody></tbody></table></div>
+      <div class="row"><button id="cmdAddF">＋ 呼叫公式</button><button id="cmdAddA">＋ 播放動作</button></div>
+      <p class="hint">先在這裡設定好指令，再到作用幀用「作用參數」挑（一張最多 16 條，照順序執行，同一條可以重複）。<b>呼叫公式</b>：名稱是遊戲程式裡的公式名字，內容寫公式本身（例如 <code>傷害 = 攻擊力 × 1.5</code>），遊戲播到這一張就呼叫它。<b>播放動作</b>：播到這一張時接著播一次指定的動作（例如揮刀時播刀光特效）。</p>
+    </section>
   </div>
 </main>
+<datalist id="actNames"></datalist>
 
 <script>
 const $=s=>document.querySelector(s);
@@ -203,14 +225,14 @@ const sameRect=(f,path,b)=>f.img===path&&f.x===b.x&&f.y===b.y&&f.w===b.w&&f.h===
 function say(t,bad){const m=$('#msg');m.style.color=bad?'var(--red)':'var(--ok)';m.textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>m.textContent='',7000)}
 
 /* ---------- 設定格式 ---------- */
-function gridDefault(){const fps={run:14,urgent:14,dizzy:7,eat:5,idle:4},n={run:5,urgent:5,dizzy:4,eat:4,idle:6},sz={player1:[648,665,.492,.983],player2:[720,695,.51,.993]},o={version:3,characters:{}};
+function gridDefault(){const fps={run:14,urgent:14,dizzy:7,eat:5,idle:4},n={run:5,urgent:5,dizzy:4,eat:4,idle:6},sz={player1:[648,665,.492,.983],player2:[720,695,.51,.993]},o={version:3,characters:{},commands:[]};
   for(const k in sz){const [W,H,ax,ay]=sz[k],cw=W/6,ch=H/5,acts={},use={};SLOTS.forEach(([a,nm],r)=>{use[a]=nm;acts[nm]={frames:Array.from({length:n[a]},(_,c)=>({img:'assets/'+k+'.png',x:Math.round(c*cw),y:Math.round(r*ch),w:Math.round(cw),h:Math.round(ch),ax,ay,dx:0,dy:0,ms:Math.round(1000/fps[a])}))}});
     o.characters[k]={scale:+(94/ch).toFixed(4),use,actions:acts}}return o}
 function normalize(j){if(!j||!j.characters)return gridDefault();const d=gridDefault(),o={version:3,characters:{}};
   for(const k of new Set(['player1','player2',...Object.keys(j.characters)])){const c=j.characters[k];if(!c){o.characters[k]=d.characters[k];continue}
     const use=Object.assign({},c.use||{});if(!c.use)for(const [s] of SLOTS)if(c.actions&&c.actions[s])use[s]=s;
     o.characters[k]={scale:+c.scale||(d.characters[k]||{}).scale||.7,use,actions:c.actions||{}}}
-  return o}
+  o.commands=Array.isArray(j.commands)?j.commands.filter(c=>c&&c.id!=null).slice(0,256):[];return o}
 
 /* ---------- 圖片（sheet）：原圖 → 去背 → 偵測圖塊 ---------- */
 function mkSheet(path,label,img,local){const cv=document.createElement('canvas');cv.width=img.naturalWidth||img.width;cv.height=img.naturalHeight||img.height;const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);
@@ -319,7 +341,7 @@ async function boot(){let src='預設值';const rec=await idbGet();
     const seen=new Set();for(const c of Object.values(CFG.characters))for(const a of Object.values(c.actions))for(const f of a.frames){const k=f.img+'|'+bkey(f);if(seen.has(k)||POOL.length>=MAXLIB)continue;seen.add(k);POOL.push({id:nid++,path:f.img,x:f.x,y:f.y,w:f.w,h:f.h,auto:false})}}
   for(const s of SHEETS){s.removed=new Set(s.boxes.filter(b=>!poolHas(s.path,b)).map(bkey))}
   cur=Object.keys(C().actions)[0]||null;
-  say('已載入：'+src);syncUI();syncSheetUI()}
+  say('已載入：'+src);syncUI();syncSheetUI();buildCmds()}
 
 /* ---------- 動作清單 ---------- */
 function useOf(name){const u=C().use||{};return SLOTS.filter(([s])=>u[s]===name)}
@@ -334,10 +356,10 @@ function syncActs(){const c=C(),box=$('#anims');box.innerHTML='';
   const miss=SLOTS.filter(([s])=>!(c.use||{})[s]||!c.actions[c.use[s]]||!c.actions[c.use[s]].frames.length).map(x=>x[1]);
   $('#useWarn').textContent=miss.length?`遊戲裡還沒有動作的狀態：${miss.join('、')}（會先用「原地等待／排隊」代替）`:''}
 function addAction(){const n=$('#newName').value.trim();if(!n){$('#newName').focus();return}if(C().actions[n]){say('已經有叫「'+n+'」的動作',1);return}
-  snap();C().actions[n]={frames:[]};cur=n;sel=0;$('#newName').value='';syncUI();say(`已建立「${n}」，從素材庫把圖拖進播放順序`)}
+  snap();C().actions[n]={frames:[]};cur=n;sel=0;$('#newName').value='';syncUI();buildCmds();say(`已建立「${n}」，從素材庫把圖拖進播放順序`)}
 $('#addAct').onclick=addAction;$('#newName').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)addAction()});
 $('#actName').onchange=e=>{const n=e.target.value.trim(),c=C();if(!n||n===cur){e.target.value=cur;return}if(c.actions[n]){say('已經有叫「'+n+'」的動作',1);e.target.value=cur;return}
-  snap();const acts={};for(const k of Object.keys(c.actions))acts[k===cur?n:k]=c.actions[k];c.actions=acts;for(const s in c.use||{})if(c.use[s]===cur)c.use[s]=n;cur=n;syncUI()};
+  snap();const acts={};for(const k of Object.keys(c.actions))acts[k===cur?n:k]=c.actions[k];c.actions=acts;for(const s in c.use||{})if(c.use[s]===cur)c.use[s]=n;for(const cm of CFG.commands)if(cm.type==='action'&&cm.action===cur)cm.action=n;cur=n;syncUI();buildCmds()};
 $('#actUse').onchange=e=>{const c=C();snap();c.use=c.use||{};for(const s in c.use)if(c.use[s]===cur)delete c.use[s];if(e.target.value)c.use[e.target.value]=cur;syncUI()};
 $('#dupAct').onclick=()=>{if(!cur)return;const c=C();let n=cur+' 副本',i=2;while(c.actions[n])n=cur+' 副本'+i++;snap();c.actions[n]=JSON.parse(JSON.stringify(c.actions[cur]));cur=n;syncUI()};
 $('#delAct').onclick=()=>{if(!cur||!confirm(`刪除動作「${cur}」？（素材庫的圖不會被刪）`))return;const c=C();snap();delete c.actions[cur];for(const s in c.use||{})if(c.use[s]===cur)delete c.use[s];cur=Object.keys(c.actions)[0]||null;sel=0;syncUI()};
@@ -351,11 +373,11 @@ function syncUI(){const c=C();$('#who').value=who;$('#scale').value=Math.round(c
 function syncFrame(){const F=A().frames,f=F[sel];
   $('#edTitle').textContent=!cur?'對位（先在左邊新增一個動作）':f?`對位：${cur}　第 ${sel+1} / ${F.length} 張（${f.img.split('/').pop()}）`:`對位：${cur}（還沒有圖，從素材庫拖進播放順序）`;
   $('#stripTitle').textContent=cur?`播放順序：${cur}`:'播放順序';
-  $('#dx').value=f?f.dx:0;$('#dy').value=f?f.dy:0;$('#ms').value=f?f.ms:'';const hb=$('#hitBtn');hb.classList.toggle('hitOn',!!(f&&f.hit));hb.textContent=f&&f.hit?'⚔ 是作用幀（點一下取消）':'⚔ 設為作用幀';hb.disabled=!f;
+  $('#dx').value=f?f.dx:0;$('#dy').value=f?f.dy:0;$('#ms').value=f?f.ms:'';const hb=$('#hitBtn');hb.classList.toggle('hitOn',!!(f&&f.hit));hb.textContent=f&&f.hit?'⚔ 是作用幀（點一下取消）':'⚔ 設為作用幀';hb.disabled=!f;syncCalls();
   document.querySelectorAll('.fr').forEach((e,i)=>{e.classList.toggle('on',i===sel);e.classList.toggle('ms',stripSel.has(i))});drawSheet()}
 function buildStrip(){const st=$('#strip');st.innerHTML='';
   A().frames.forEach((f,i)=>{const d=document.createElement('div');d.className='fr'+(i===sel?' on':'')+(stripSel.has(i)?' ms':'')+(f.hit?' hit':'');d.draggable=true;
-    d.appendChild(tileCanvas(f,168));if(f.hit){const hb=document.createElement('span');hb.className='hb';hb.textContent='⚔ 作用';d.appendChild(hb)}
+    d.appendChild(tileCanvas(f,168));if(f.hit){const hb=document.createElement('span');hb.className='hb';hb.textContent='⚔ 作用'+(f.calls&&f.calls.length?' ·'+f.calls.length:'');d.appendChild(hb)}
     const n=document.createElement('div');n.className='n';n.innerHTML=`<b>${i+1}</b><span>${f.ms}ms${f.dx||f.dy?' ✥':''}</span>`;d.appendChild(n);
     const x=document.createElement('button');x.className='x';x.textContent='×';x.title='從動作移除這一張';x.onclick=e=>{e.stopPropagation();removeFrames([i])};d.appendChild(x);
     d.onclick=e=>{area='strip';if(e.ctrlKey||e.metaKey){stripSel.has(i)?stripSel.delete(i):stripSel.add(i);stripSel.add(sel)}else if(e.shiftKey){for(let k=Math.min(sel,i);k<=Math.max(sel,i);k++)stripSel.add(k)}else stripSel.clear();sel=i;syncFrame()};
@@ -371,6 +393,38 @@ function removeFrames(idx){if(!idx.length)return;snap();const del=new Set(idx);c
 
 function toggleHit(){const F=A().frames;if(!F[sel])return;snap();const idx=[...new Set([sel,...stripSel])].filter(i=>F[i]),v=!F[sel].hit;for(const i of idx){if(v)F[i].hit=true;else delete F[i].hit}syncUI();say(v?`第 ${idx.map(i=>i+1).join('、')} 張設為作用幀`:'已取消作用幀')}
 $('#hitBtn').onclick=toggleHit;
+/* ---------- 指令表與作用參數 ---------- */
+const MAXCMD=256,MAXCALL=16,TYPE={formula:'呼叫公式',action:'播放動作'};
+const cmdById=id=>CFG.commands.find(c=>c.id===id);
+function cmdLabel(c){return`#${c.id} ${TYPE[c.type]}：${c.name||'（未命名）'}`+(c.type==='action'&&c.action?` → ${c.action}`:'')}
+function cmdUses(id){let n=0;for(const ch of Object.values(CFG.characters))for(const a of Object.values(ch.actions))for(const f of a.frames)for(const x of f.calls||[])if(x===id)n++;return n}
+function buildCmds(){const tb=$('#cmdTbl tbody');tb.innerHTML='';const names=new Set();for(const ch of Object.values(CFG.characters))for(const k of Object.keys(ch.actions))names.add(k);
+  $('#actNames').innerHTML='';for(const n of names){const o=document.createElement('option');o.value=n;$('#actNames').appendChild(o)}
+  for(const c of CFG.commands){const tr=document.createElement('tr');
+    const td=(cls)=>{const d=document.createElement('td');if(cls)d.className=cls;tr.appendChild(d);return d};
+    td('id').textContent='#'+c.id;
+    const nm=document.createElement('input');nm.type='text';nm.value=c.name||'';nm.placeholder=c.type==='formula'?'公式名稱，例如 普通攻擊':'名稱，例如 刀光';nm.onchange=()=>{snap();c.name=nm.value.trim();syncCalls()};td().appendChild(nm);
+    const ty=document.createElement('select');ty.innerHTML='<option value="formula">呼叫公式</option><option value="action">播放動作</option>';ty.value=c.type;ty.onchange=()=>{snap();c.type=ty.value;buildCmds();syncFrame()};td().appendChild(ty);
+    const ct=document.createElement('input');ct.type='text';if(c.type==='formula'){ct.value=c.formula||'';ct.placeholder='公式內容，例如 傷害 = 攻擊力 × 1.5';ct.onchange=()=>{snap();c.formula=ct.value}}
+    else{ct.value=c.action||'';ct.placeholder='要播放的動作名稱';ct.setAttribute('list','actNames');ct.onchange=()=>{snap();c.action=ct.value.trim();syncCalls()}}td().appendChild(ct);
+    td('used').textContent=cmdUses(c.id)?cmdUses(c.id)+' 處':'—';
+    const del=document.createElement('button');del.textContent='×';del.className='danger';del.title='刪除這條指令';del.onclick=()=>{const u=cmdUses(c.id);if(u&&!confirm(`#${c.id} 有 ${u} 處作用幀在用，刪掉會一起拿掉，確定？`))return;snap();CFG.commands=CFG.commands.filter(x=>x!==c);
+      for(const ch of Object.values(CFG.characters))for(const a of Object.values(ch.actions))for(const f of a.frames)if(f.calls){f.calls=f.calls.filter(x=>x!==c.id);if(!f.calls.length)delete f.calls}buildCmds();syncFrame();buildStrip()};td().appendChild(del);
+    tb.appendChild(tr)}
+  $('#cmdCount').textContent=`　${CFG.commands.length} / ${MAXCMD}`;$('#cmdAddF').disabled=$('#cmdAddA').disabled=CFG.commands.length>=MAXCMD}
+function addCmd(type){if(CFG.commands.length>=MAXCMD)return;snap();const id=CFG.commands.reduce((m,c)=>Math.max(m,c.id),0)+1;CFG.commands.push(type==='formula'?{id,name:'',type,formula:''}:{id,name:'',type,action:''});buildCmds();
+  const rows=document.querySelectorAll('#cmdTbl tbody tr');const inp=rows[rows.length-1].querySelector('input');inp.focus();$('#cmdWrap').scrollTop=1e6}
+$('#cmdAddF').onclick=()=>addCmd('formula');$('#cmdAddA').onclick=()=>addCmd('action');
+function syncCalls(){const f=A().frames[sel],box=$('#calls'),pk=$('#callPick');box.innerHTML='';
+  pk.innerHTML=CFG.commands.length?CFG.commands.map(c=>`<option value="${c.id}"></option>`).join(''):'<option value="">（指令表是空的，先到下方指令表新增）</option>';
+  [...pk.options].forEach((o,i)=>{if(CFG.commands[i])o.textContent=cmdLabel(CFG.commands[i])});
+  const calls=(f&&f.calls)||[];$('#callCnt').textContent=f?`${calls.length} / ${MAXCALL}`:'';
+  $('#callAdd').disabled=!f||!CFG.commands.length||calls.length>=MAXCALL;pk.disabled=!f||!CFG.commands.length;
+  calls.forEach((id,i)=>{const c=cmdById(id),ch=document.createElement('span');ch.className='chip';const t=document.createElement('span');t.textContent=`${i+1}. `+(c?cmdLabel(c):`#${id}（已刪除）`);ch.appendChild(t);
+    if(i>0){const up=document.createElement('button');up.textContent='←';up.title='往前';up.onclick=()=>{snap();[calls[i-1],calls[i]]=[calls[i],calls[i-1]];syncCalls();buildStrip()};ch.appendChild(up)}
+    const x=document.createElement('button');x.textContent='×';x.title='拿掉';x.onclick=()=>{snap();calls.splice(i,1);if(!calls.length)delete f.calls;syncCalls();buildStrip();buildCmds()};ch.appendChild(x);box.appendChild(ch)})}
+$('#callAdd').onclick=()=>{const f=A().frames[sel],id=+$('#callPick').value;if(!f||!id)return;f.calls=f.calls||[];if(f.calls.length>=MAXCALL){say(`一張最多 ${MAXCALL} 條`,1);return}snap();f.calls.push(id);if(!f.hit){f.hit=true;say('已自動設為作用幀')}syncUI();buildCmds()};
+
 /* ---------- 時間軸 ---------- */
 const tl=$('#tl'),tg=tl.getContext('2d');let pvK=-1;
 function drawTl(){const r=tl.getBoundingClientRect(),dpr=devicePixelRatio||1;if(tl.width!==Math.round(r.width*dpr)||tl.height!==Math.round(r.height*dpr)){tl.width=Math.round(r.width*dpr);tl.height=Math.round(r.height*dpr)}
@@ -378,7 +432,7 @@ function drawTl(){const r=tl.getBoundingClientRect(),dpr=devicePixelRatio||1;if(
   let x=0;tg.font=`${12*dpr}px sans-serif`;tg.textBaseline='middle';
   F.forEach((f,i)=>{const w=f.ms/tot*W;tg.fillStyle=f.hit?'#c8323c':(i%2?'#3a3046':'#30283b');tg.fillRect(x+1,4*dpr,w-2,H-8*dpr);
     if(i===sel){tg.strokeStyle='#ffcf3f';tg.lineWidth=2*dpr;tg.strokeRect(x+2,5*dpr,w-4,H-10*dpr)}
-    tg.fillStyle='#fff';const lab=(f.hit?'⚔':'')+(i+1);if(w>tg.measureText(lab).width+4)tg.fillText(lab,x+4*dpr,H/2);x+=w});
+    tg.fillStyle='#fff';const lab=(f.hit?'⚔':'')+(i+1)+(f.hit&&f.calls&&f.calls.length?` (${f.calls.length})`:'');if(w>tg.measureText(lab).width+4)tg.fillText(lab,x+4*dpr,H/2);x+=w});
   if(playing&&F.length){const m=(pt*1000)%tot;const px=m/tot*W;tg.fillStyle='#fff';tg.fillRect(px-1*dpr,0,2*dpr,H)}}
 function tlIndex(e){const r=tl.getBoundingClientRect(),F=A().frames,tot=F.reduce((s,f)=>s+f.ms,0);let m=(e.clientX-r.left)/r.width*tot;for(let i=0;i<F.length;i++){if(m<F[i].ms)return i;m-=F[i].ms}return F.length-1}
 tl.addEventListener('click',e=>{if(!A().frames.length)return;sel=tlIndex(e);stripSel.clear();syncFrame()});
@@ -460,7 +514,7 @@ function drawPv(now){const dt=(now-last)/1000;last=now;if(playing)pt+=dt;const W
   if(F.length){k=playing?frameAt(F,pt*1000):sel;const f=F[k],s=sheetOf(f.img),sc=c.scale,isRun=useOf(cur).some(([u])=>u==='run'||u==='urgent'),b=bob&&isRun?Math.sin(pt*11)*.8:0,ax=f.ax==null?.5:f.ax,ay=f.ay==null?1:f.ay;
     if(s){pg.save();pg.scale(flip?-1:1,1);pg.drawImage(s.cv,f.x,f.y,f.w,f.h,(-f.w*ax+f.dx)*sc,15+(-f.h*ay+f.dy)*sc+b,f.w*sc,f.h*sc);pg.restore()}
     if(f.hit){pg.strokeStyle='rgba(255,80,90,.9)';pg.lineWidth=3/Z;pg.beginPath();pg.ellipse(0,14,26,9,0,0,7);pg.stroke()}}
-  pg.restore();pg.fillStyle='rgba(255,255,255,.6)';pg.font='22px sans-serif';pg.fillText(F.length?`${k+1} / ${F.length}`:'沒有圖',14,32);if(k>=0&&F[k].hit){pg.fillStyle='#ff5a64';pg.font='bold 30px sans-serif';pg.fillText('⚔ 作用幀',14,70)}}
+  pg.restore();pg.fillStyle='rgba(255,255,255,.6)';pg.font='22px sans-serif';pg.fillText(F.length?`${k+1} / ${F.length}`:'沒有圖',14,32);if(k>=0&&F[k].hit){pg.fillStyle='#ff5a64';pg.font='bold 30px sans-serif';pg.fillText('⚔ 作用幀',14,70);pg.font='20px sans-serif';(F[k].calls||[]).slice(0,8).forEach((id,i)=>{const c=cmdById(id);pg.fillText(c?cmdLabel(c):'#'+id,14,100+i*26)})}}
 function loop(now){if(CFG){drawEd();drawPv(now);drawTl()}requestAnimationFrame(loop)}
 
 /* ---------- 控制項 ---------- */
@@ -478,7 +532,7 @@ $('#showCell').onclick=e=>e.target.classList.toggle('on');
 $('#play').onclick=()=>{playing=!playing;$('#play').textContent=playing?'暫停':'播放';$('#play').classList.toggle('on',playing)};
 $('#flip').onclick=e=>{flip=!flip;e.target.classList.toggle('on',flip)};
 $('#bob').onclick=e=>{bob=!bob;e.target.classList.toggle('on',bob)};
-$('#undo').onclick=()=>{const s=hist.pop();if(s){const o=JSON.parse(s);CFG=o.c;POOL=o.p;for(const id of[...libSel])if(!POOL.some(t=>t.id===id))libSel.delete(id);stripSel.clear();syncUI();drawSheet();say('已復原')}};
+$('#undo').onclick=()=>{const s=hist.pop();if(s){const o=JSON.parse(s);CFG=o.c;POOL=o.p;setTimeout(buildCmds);for(const id of[...libSel])if(!POOL.some(t=>t.id===id))libSel.delete(id);stripSel.clear();syncUI();drawSheet();say('已復原')}};
 function fmt(o){return JSON.stringify(o,null,1).replace(/\{\s*("img"[^{}]*?)\s*\}/g,(m,b)=>'{'+b.replace(/\s*\n\s*/g,' ')+'}')+'\n'}
 function cleanCfg(){return JSON.parse(JSON.stringify(CFG))}
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
@@ -488,7 +542,7 @@ $('#dlZip').onclick=async()=>{const files=[{name:'assets/sprites.json',data:new 
   for(const p in b)files.push({name:p,data:new Uint8Array(await b[p].arrayBuffer())});download(zip(files),'sprites.zip');say(`已下載 sprites.zip（${files.length} 個檔案）：解壓到遊戲資料夾最上層覆蓋後推上 GitHub`)};
 $('#save').onclick=async()=>{try{const paths=new Set([...usedPaths(),...POOL.map(t=>t.path)]);await idbPut({json:cleanCfg(),pool:POOL.map(({id,...t})=>t),blobs:await blobsFor(paths),t:Date.now()});savedAt=JSON.stringify({c:CFG,p:POOL});say('已存到這台電腦（含素材庫）：重新整理遊戲就會套用（只限這台電腦、這個瀏覽器）')}catch(e){say('存檔失敗：'+e,1)}};
 $('#clearLocal').onclick=async()=>{if(!confirm('刪掉這台電腦存的設定和素材庫？遊戲會改回 GitHub 上的 sprites.json。'))return;await idbPut(null);say('已清除。重新整理這一頁會載入 GitHub 上的設定')};
-$('#jsonIn').onchange=e=>{const fl=e.target.files[0];if(!fl)return;fl.text().then(async t=>{snap();CFG=normalize(JSON.parse(t));await Promise.all([...usedPaths()].map(ensureSheet));cur=Object.keys(C().actions)[0]||null;syncUI();syncSheetUI();
+$('#jsonIn').onchange=e=>{const fl=e.target.files[0];if(!fl)return;fl.text().then(async t=>{snap();CFG=normalize(JSON.parse(t));await Promise.all([...usedPaths()].map(ensureSheet));cur=Object.keys(C().actions)[0]||null;syncUI();syncSheetUI();buildCmds();
   const miss=[...usedPaths()].filter(p=>!sheetOf(p));say('已匯入 '+fl.name+(miss.length?'；找不到圖：'+miss.join('、'):''),miss.length)}).catch(()=>say('這個檔案讀不懂',1));e.target.value=''};
 document.addEventListener('keydown',e=>{const tg=e.target;if(tg.tagName==='INPUT'&&tg.type!=='range'&&tg.type!=='checkbox'||tg.tagName==='SELECT'||tg.tagName==='TEXTAREA')return;
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$('#undo').click();return}
