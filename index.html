@@ -329,12 +329,12 @@ function keyName(e){const c=e.code||'';if(c.startsWith('Key'))return c.slice(3).
 const keyDownAt={},keyPrevDown={},keyRel={},DBGLOG=[];let dbgBub=0,dbgCap=0,dbgMoved=0;
 function dlog(s){DBGLOG.push(((performance.now()/1000)%1000).toFixed(2)+' '+s);if(DBGLOG.length>10)DBGLOG.shift()}
 addEventListener('keydown',e=>{dbgCap++;const k=keyName(e);dlog(`down ${k} (${e.key}/${e.code}) on ${e.target.tagName}${e.repeat?' repeat':''}`);
-  if(e.target.tagName==='INPUT'&&state!=='play')return;keyPrevDown[k]=keyDownAt[k]||0;keyDownAt[k]=performance.now();if(keyRel[k]){clearTimeout(keyRel[k]);keyRel[k]=0}
+  if(e.target.tagName==='INPUT'&&state!=='play')return;if(!e.repeat){keyPrevDown[k]=keyDownAt[k]||0;keyDownAt[k]=performance.now()}if(keyRel[k]){clearTimeout(keyRel[k]);keyRel[k]=0}
   if(state==='play'&&(k.startsWith('Arrow')||k===' '||k==='Enter'||k.length===1&&'wasdf'.includes(k)))e.preventDefault();if(!keys.has(k))pressed.add(k);keys.add(k)},true);
 addEventListener('keydown',()=>{dbgBub++});
 // 有些電腦會在 keydown 後幾毫秒就送 keyup（按住也一樣），這種緊貼的 keyup 等 0.6 秒沒有新的 keydown 才放開
 addEventListener('keyup',e=>{const k=keyName(e),dt=performance.now()-(keyDownAt[k]||0);dlog(`up ${k} after ${dt|0}ms`);
-  if(dt<40){if(keyRel[k])clearTimeout(keyRel[k]);const rep=keyDownAt[k]-keyPrevDown[k]<120;keyRel[k]=setTimeout(()=>{keys.delete(k);keyRel[k]=0},rep?90:560)}else keys.delete(k)},true);
+  if(dt<25){if(keyRel[k])clearTimeout(keyRel[k]);const rep=keyDownAt[k]-keyPrevDown[k]<120;keyRel[k]=setTimeout(()=>{keys.delete(k);keyRel[k]=0},rep?70:520)}else keys.delete(k)},true);
 addEventListener('blur',e=>{if(e.target===window){dlog('window blur');keys.clear()}});
 // 除錯：網址加 ?debug=1 會在左下角顯示按鍵紀錄（保留最近 10 筆，截圖按鍵不會洗掉前面的紀錄）
 const DBG=/[?&]debug=1/.test(location.search);let dbgEl=null,dbgFr=0,dbgT0=0,dbgFps=0;
@@ -409,7 +409,7 @@ function updateP(p,dt){
     if(hole){p.x=hole.x;p.y=hole.y;p.vx=p.vy=0;p.stun=3;p.fall=3;p.inv=4.6;sfx.slip();say(p,'掉進人孔蓋了！','#ff8a8f');if(p.ctrl==='any')buzz([60,60,200]);
       if(p.ph===2)p.u=Math.min(100,p.u+6);else p.f=Math.max(0,p.f-5);inp={x:0,y:0,f:false}}}
   const onOil=false;
-  const sp=220*(p.spd>0?1.4:1)*(p.dash>0?2.3:1)*(p.ph===2&&p.u>75?.92:1),k=onOil?1.6:14;
+  const sp=220*(p.spd>0?1.4:1)*(p.dash>0?2.3:1)*(p.ph===2&&p.u>75?.92:1),k=onOil?1.6:(inp.x||inp.y?18:26);
   p.vx+=(inp.x*sp-p.vx)*Math.min(1,dt*k);p.vy+=(inp.y*sp-p.vy)*Math.min(1,dt*k);
   const nx=p.x+p.vx*dt;if(hits(nx,p.y))p.vx=0;else p.x=nx;const ny=p.y+p.vy*dt;if(hits(p.x,ny))p.vy=0;else p.y=ny;
   if(Math.abs(p.vx)>5)p.face=Math.sign(p.vx);const mv=Math.hypot(p.vx,p.vy);p.walk+=mv*dt*.05;
@@ -610,9 +610,13 @@ function drawPlayer(p,t){const x=p.x,y=p.y,b=12+Math.min(1,p.f/100)*6,bob=Math.s
   if(p.stun>0&&!pim){cx.fillStyle='#ffe066';for(let i=0;i<3;i++){const a=t*6+i*2.1;cx.fillRect(Math.cos(a)*14-2,(pim?-70:-28)+Math.sin(a)*4-2,4,4)}}
   cx.globalAlpha=1;cx.font='700 22px "Noto Sans TC",sans-serif';cx.textAlign='center';const w=cx.measureText(p.name).width+12;cx.fillStyle='rgba(0,0,0,.6)';const LY=pim?-42:0;cx.fillRect(-w/2,-62+LY,w,28);cx.fillStyle=p.col;cx.fillRect(-w/2,-36+LY,w,3);cx.fillStyle='#fff';cx.fillText(p.name,0,-40+LY);
   // 吃東西進度
-  if(p.ph===1&&p.eat>=0&&p.ep>0){if(p.ep<EAT_WAIT){cx.strokeStyle='rgba(255,244,224,.5)';cx.lineWidth=3;cx.setLineDash([4,5]);cx.beginPath();cx.arc(0,0,b+8,-Math.PI/2,-Math.PI/2+p.ep/EAT_WAIT*Math.PI*2);cx.stroke();cx.setLineDash([]);
-      cx.font='900 20px "Noto Sans TC",sans-serif';cx.lineWidth=4;cx.strokeStyle='#000';cx.strokeText('排隊中',0,42);cx.fillStyle='#fff4e0';cx.fillText('排隊中',0,42)}
-    else{cx.strokeStyle='#ffcf3f';cx.lineWidth=5;cx.beginPath();cx.arc(0,0,b+8,-Math.PI/2,-Math.PI/2+(p.ep-EAT_WAIT)/EAT_TIME*Math.PI*2);cx.stroke()}}
+  if(p.ph===1&&p.eat>=0&&p.ep>0){const R=40,q=p.ep<EAT_WAIT,k=q?p.ep/EAT_WAIT:(p.ep-EAT_WAIT)/EAT_TIME,col=q?'#ffffff':'#ffcf3f',pul=q?1+Math.sin(t*10)*.06:1;
+    cx.save();cx.translate(0,4);cx.scale(pul,pul*.62);
+    cx.lineWidth=11;cx.strokeStyle='rgba(0,0,0,.65)';cx.beginPath();cx.arc(0,0,R,0,7);cx.stroke();
+    cx.shadowColor=col;cx.shadowBlur=14;cx.lineWidth=8;cx.strokeStyle=col;cx.lineCap='round';cx.beginPath();cx.arc(0,0,R,-Math.PI/2,-Math.PI/2+Math.max(.02,k)*Math.PI*2);cx.stroke();cx.restore();
+    const txt=q?'排隊中 '+Math.ceil(EAT_WAIT-p.ep):'開吃中';cx.font='900 26px "Noto Sans TC",sans-serif';cx.textAlign='center';cx.lineWidth=6;cx.strokeStyle='#000';cx.lineJoin='round';
+    const w=cx.measureText(txt).width+22;cx.fillStyle=q?'rgba(232,52,60,.95)':'rgba(40,30,10,.9)';cx.beginPath();cx.roundRect?cx.roundRect(-w/2,40,w,36,18):cx.rect(-w/2,40,w,36);cx.fill();
+    cx.fillStyle=q?'#fff':'#ffcf3f';cx.fillText(txt,0,67)}
   let my=pim?-130:-72;for(const m of p.msgs){cx.globalAlpha=Math.min(1,m.life);cx.font='900 26px "Noto Sans TC",sans-serif';cx.lineWidth=6;cx.strokeStyle='rgba(0,0,0,.8)';cx.strokeText(m.text,0,my-(2.2-m.life)*10);cx.fillStyle=m.col;cx.fillText(m.text,0,my-(2.2-m.life)*10);my-=32}
   cx.globalAlpha=1;cx.restore()}
 function bar(x,y,w,v,col,label){cx.fillStyle='rgba(0,0,0,.55)';cx.fillRect(x,y,w,30);cx.fillStyle=col;cx.fillRect(x+3,y+3,(w-6)*clamp(v/100,0,1),24);cx.font='900 22px "Noto Sans TC",sans-serif';cx.textAlign='left';cx.lineWidth=4;cx.strokeStyle='rgba(0,0,0,.75)';cx.strokeText(label,x+8,y+23);cx.fillStyle='#fff';cx.fillText(label,x+8,y+23)}
