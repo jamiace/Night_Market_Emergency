@@ -323,8 +323,10 @@ $('#hMute').onclick=()=>$('#muteBtn').click();
 
 /* ---------- 輸入 ---------- */
 const keys=new Set(),pressed=new Set();
-addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();const k=e.key.length===1?e.key.toLowerCase():e.key;if(!keys.has(k))pressed.add(k);keys.add(k)});
-addEventListener('keyup',e=>{const k=e.key.length===1?e.key.toLowerCase():e.key;keys.delete(k)});
+// 用實體按鍵位置判斷（e.code），中文輸入法（注音）開著時 WASD 也能用
+function keyName(e){const c=e.code||'';if(c.startsWith('Key'))return c.slice(3).toLowerCase();if(c==='Space')return ' ';if(c==='Enter'||c==='NumpadEnter')return 'Enter';if(c.startsWith('Arrow'))return c;const k=e.key||'';return k.length===1?k.toLowerCase():k}
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&state!=='play')return;const k=keyName(e);if(state==='play'&&(k.startsWith('Arrow')||k===' '||k==='Enter'||'wasdf'.includes(k)&&k.length===1))e.preventDefault();if(!keys.has(k))pressed.add(k);keys.add(k)});
+addEventListener('keyup',e=>{keys.delete(keyName(e))});addEventListener('blur',()=>keys.clear());
 addEventListener('blur',()=>keys.clear());
 const joy={on:false,x:0,y:0,id:null,ox:0,oy:0},touchFart={v:false};
 const isTouch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window)||navigator.maxTouchPoints>0;
@@ -361,7 +363,7 @@ function startGame(s,m){seed=s;mode=m;const r=rng(seed);genMap(s);buildStatic(se
   if(m==='solo')players=[mkP(0,nm,'any')];
   else if(m==='local')players=[mkP(0,'P1','k1'),mkP(1,'P2','k2')];
   else{const mine=isHost()?0:1;const me=mkP(mine,nm,'any');const op=mkP(1-mine,oppName(),'none');op.remote=true;op.tx=op.x;op.ty=op.y;players=mine===0?[me,op]:[op,me]}
-  gt=0;clouds=[];overShown=false;endTimer=0;state='play';urgentMusic=false;setMusic('game');
+  gt=0;clouds=[];overShown=false;endTimer=0;state='play';urgentMusic=false;setMusic('game');if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
   for(const id of['#menu','#lobby','#over'])$(id).classList.add('hidden');
   $('#pad').classList.toggle('hidden',!(isTouch&&m!=='local'));
   for(const p of players)if(!p.remote)say(p,'先去吃東西！');sfx.fart()}
