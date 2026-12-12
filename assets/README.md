@@ -47,13 +47,15 @@
 | `stall_luwei.png` | 滷味 |
 | `stall_tanghulu.png` | 糖葫蘆 |
 
-## 角色動畫的格子順序與位移（對位工具）
+## 角色動作（對位工具）
 
-用 [對位工具](https://jamiace.github.io/Night_Market_Emergency/tools/sprite-align.html)（`tools/sprite-align.html`）設定 player1／player2 每個動畫要播哪幾格、順序、每一格的 X/Y 位移、播放速度、腳底位置與遊戲中高度。設定存在 `assets/sprites.json`，遊戲會讀它。
+用 [對位工具](https://jamiace.github.io/Night_Market_Emergency/tools/sprite-align.html)（`tools/sprite-align.html`）做 player1／player2 的動作：一般跑步、內急跑步、暈眩、原地開吃、原地等待／排隊。
 
-- 「存到這台電腦的遊戲」：只存在這台電腦的瀏覽器，重新整理遊戲馬上看到，適合邊調邊試。
-- 「下載 sprites.json」：把下載的檔案放進 `assets/` 覆蓋並推上 GitHub，所有人玩都會套用。
-- 這台電腦存的設定會優先於 `assets/sprites.json`；想看回 GitHub 上的版本，在工具裡按「匯入 JSON」載入它再存一次即可。
+- 開啟 PNG／WEBP，自動去背（可調容差、吸取背景色），自動找出圖裡每一個圖案切成一張（可調合併距離，也可以自己框）。圖案整個框起來，不裁切、不縮放。
+- 每個動作設定用哪幾張、順序、每張播放幾毫秒、每張的 X/Y 偏移；角色整體的遊戲中縮放。
+- 設定存在 `assets/sprites.json`（version 2），去背後的新圖放在 `assets/anim/`。遊戲會讀它。
+- 「存到這台電腦的遊戲」：存在這台電腦的瀏覽器（含圖），重新整理遊戲馬上看到，會優先於 `assets/sprites.json`。「清除這台電腦的設定」可改回 GitHub 上的版本。
+- 「下載 JSON＋圖（zip）」：解壓到遊戲資料夾最上層覆蓋（會放到 `assets/sprites.json` 和 `assets/anim/`），推上 GitHub 後所有人都會套用。
 
 ## 放好之後
 

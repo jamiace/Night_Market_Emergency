@@ -572,29 +572,36 @@ function drawScoot(q){cx.save();cx.translate(q.x,q.y);if(q.hz)cx.rotate(q.dir>0?
   const gr=cx.createLinearGradient(0,10,0,110);gr.addColorStop(0,'rgba(255,250,200,.35)');gr.addColorStop(1,'rgba(255,250,200,0)');cx.fillStyle=gr;cx.beginPath();cx.moveTo(-6,12);cx.lineTo(-30,110);cx.lineTo(30,110);cx.lineTo(6,12);cx.fill();
   if(ART.scooter){cx.rotate(Math.PI);cx.drawImage(ART.scooter,-21,-30,42,42*ART.scooter.height/ART.scooter.width);cx.restore();return}
   cx.fillStyle='rgba(0,0,0,.35)';cx.fillRect(-11,-20,22,42);cx.fillStyle='#e9e4da';cx.beginPath();cx.roundRect(-9,-22,18,40,8);cx.fill();cx.fillStyle='#e8343c';cx.fillRect(-9,-6,18,10);cx.fillStyle='#333';cx.beginPath();cx.arc(0,-2,8,0,7);cx.fill();cx.fillStyle='#ffe066';cx.fillRect(-4,14,8,4);cx.restore()}
-/* ---------- 角色動畫設定：assets/sprites.json（用 tools/sprite-align.html 調整）；本機瀏覽器存的試用設定優先 ---------- */
-const SPR_ANIMS=['run','urgent','dizzy','eat','idle'];
-function sprDefault(i){const an=[[.492,.983],[.51,.993]][i]||[.5,.99],n={run:5,urgent:5,dizzy:4,eat:4,idle:6},fps={run:14,urgent:14,dizzy:7,eat:5,idle:4};
-  const a={};SPR_ANIMS.forEach((k,row)=>{a[k]={fps:fps[k],frames:Array.from({length:n[k]},(_,c)=>({c,r:row,dx:0,dy:0}))}});return{cols:6,rows:5,anchor:an,height:94,anims:a}}
-let SPR={player1:sprDefault(0),player2:sprDefault(1)};
-function sprMerge(o){if(!o||typeof o!=='object')return;for(const k of['player1','player2'])if(o[k]&&o[k].anims){const d=sprDefault(k==='player2'?1:0),v=o[k];
-  SPR[k]={cols:v.cols||d.cols,rows:v.rows||d.rows,anchor:v.anchor||d.anchor,height:v.height||d.height,anims:Object.assign({},d.anims,v.anims)}}}
-fetch('assets/sprites.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(j=>{sprMerge(j);try{const l=localStorage.getItem('yeshi-sprites');if(l)sprMerge(JSON.parse(l))}catch(e){}}).catch(()=>{});
-try{const l=localStorage.getItem('yeshi-sprites');if(l)sprMerge(JSON.parse(l))}catch(e){}
+/* ---------- 角色動作設定：assets/sprites.json（用 tools/sprite-align.html 製作）；這台電腦用工具「存到遊戲」的設定優先 ---------- */
+let SPR=null;const SPRIMG={};
+function sprUse(j,blobs){if(!j||!j.characters)return false;const urls={};
+  for(const ch of Object.values(j.characters))for(const A of Object.values(ch.actions||{})){let tot=0;
+    for(const f of A.frames||[]){let src=f.img;if(blobs&&blobs[src])src=urls[src]||(urls[src]=URL.createObjectURL(blobs[src]));
+      if(!SPRIMG[src]){const im=new Image();im.src=src;SPRIMG[src]=im}f._im=SPRIMG[src];f.ms=Math.max(16,+f.ms||100);tot+=f.ms}A._tot=tot}
+  SPR=j;return true}
+function sprIdb(){return new Promise(ok=>{try{const r=indexedDB.open('yeshi-sprites',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');
+  r.onsuccess=()=>{try{const q=r.result.transaction('kv','readonly').objectStore('kv').get('cfg');q.onsuccess=()=>ok(q.result||null);q.onerror=()=>ok(null)}catch(e){ok(null)}};r.onerror=()=>ok(null)}catch(e){ok(null)}})}
+sprIdb().then(rec=>{if(rec&&sprUse(rec.json,rec.blobs))return;return fetch('assets/sprites.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(j=>sprUse(j))}).catch(()=>{});
 function drawPlayer(p,t){const x=p.x,y=p.y,b=12+Math.min(1,p.f/100)*6,bob=Math.sin(p.walk)*2;cx.save();cx.translate(x,y);
   if(p.inv>0&&!p.stun&&Math.floor(t*12)%2&&p.el<3.5)cx.globalAlpha=.5;
   if(p.fall>0){if(Math.floor(t*10)%2)cx.globalAlpha=.35;const k=p.fall>2.6?1-(3-p.fall)/0.4*.45:p.fall<.3?1-p.fall/.3*.45:.55;cx.scale(k,k)}
   cx.fillStyle='rgba(0,0,0,.4)';cx.beginPath();cx.ellipse(0,14,b,5,0,0,7);cx.fill();
   if(p.dash>0){cx.fillStyle='rgba(170,210,90,.5)';cx.beginPath();cx.arc(-p.vx*.06,-p.vy*.06,b,0,7);cx.fill()}
   const wob=p.ph===2?Math.sin(t*(8+p.u/8))*(1+p.u/40):0;cx.rotate(wob*.04);
-  const pim=ART['player'+(p.i+1)],bim=p.res==='boom'&&ART['burst'+(p.i+1)];
+  const SC=SPR&&SPR.characters&&SPR.characters['player'+(p.i+1)],pim=SC||ART['player'+(p.i+1)],bim=p.res==='boom'&&ART['burst'+(p.i+1)];
   if(bim){cx.rotate(-wob*.04);const dh=150,dw=dh*bim.width/bim.height,sh=Math.sin(t*40)*2;cx.drawImage(bim,-dw/2+sh,15-dh,dw,dh);cx.globalAlpha=1;cx.restore();return}
-  if(pim){const S=SPR['player'+(p.i+1)],fw=pim.width/S.cols,fh=pim.height/S.rows,mv=Math.hypot(p.vx,p.vy)>20||(p.remote&&(p.mv||0)>20);
+  if(pim){const mv=Math.hypot(p.vx,p.vy)>20||(p.remote&&(p.mv||0)>20);
     const eating=p.remote?!!p.eating:(p.ph===1&&p.eat>=0&&p.ep>=EAT_WAIT&&p.stun<=0);
-    // 動畫：run 一般跑、urgent 內急跑、dizzy 暈眩、eat 開吃、idle 原地等待（格子順序與位移見 assets/sprites.json）
-    let ak,k;if(p.stun>0||p.fall>0)ak='dizzy';else if(eating)ak='eat';else if(mv)ak=p.ph===2?'urgent':'run';else if(p.ph===2)ak='urgent';else ak='idle';
-    const A=S.anims[ak],F=A.frames;k=mv&&(ak==='run'||ak==='urgent')?p.walk*A.fps/11:t*A.fps;const f=F.length?F[Math.floor(k)%F.length]:{c:0,r:0,dx:0,dy:0};
-    const an=S.anchor,dh=S.height,dw=dh*fw/fh,sc=dh/fh;cx.save();cx.scale(p.face<0?-1:1,1);cx.drawImage(pim,f.c*fw,f.r*fh,fw,fh,-dw*an[0]+(f.dx||0)*sc,15-dh*an[1]+(f.dy||0)*sc+(mv?bob*.4:0),dw,dh);cx.restore()}
+    // 動作：run 一般跑、urgent 內急跑、dizzy 暈眩、eat 開吃、idle 原地等待／排隊
+    let ak;if(p.stun>0||p.fall>0)ak='dizzy';else if(eating)ak='eat';else if(mv)ak=p.ph===2?'urgent':'run';else if(p.ph===2)ak='urgent';else ak='idle';
+    const by=mv?bob*.4:0;cx.save();cx.scale(p.face<0?-1:1,1);
+    if(SC){let A=SC.actions[ak];if(!A||!A._tot)A=SC.actions.idle;
+      if(A&&A._tot){let m=((mv&&(ak==='run'||ak==='urgent')?p.walk/11:t)*1000)%A._tot,f=A.frames[0];for(const q of A.frames){if(m<q.ms){f=q;break}m-=q.ms}
+        const s=SC.scale||.7,ax=f.ax==null?.5:f.ax,ay=f.ay==null?1:f.ay;
+        if(f._im&&f._im.complete&&f._im.naturalWidth)cx.drawImage(f._im,f.x,f.y,f.w,f.h,(-f.w*ax+(f.dx||0))*s,15+(-f.h*ay+(f.dy||0))*s+by,f.w*s,f.h*s)}}
+    else{const fw=pim.width/6,fh=pim.height/5,row=['run','urgent','dizzy','eat','idle'].indexOf(ak),n=[5,5,4,4,6][row],fr=Math.floor(mv?p.walk*1.3:t*6)%n,dh=94,dw=dh*fw/fh;
+      cx.drawImage(pim,fr*fw,row*fh,fw,fh,-dw/2,15-dh*.99+by,dw,dh)}
+    cx.restore()}
   else{
   cx.fillStyle=p.col;cx.beginPath();cx.ellipse(0,2+bob*.3,b,b*.95,0,0,7);cx.fill();cx.fillStyle='rgba(255,255,255,.25)';cx.beginPath();cx.ellipse(-b*.35,-b*.2,b*.35,b*.25,0,0,7);cx.fill();
   cx.fillStyle=p.ph===2?`rgb(${240},${200-p.u},${170-p.u})`:'#f1c9a0';cx.beginPath();cx.arc(0,-14+bob,9,0,7);cx.fill();
