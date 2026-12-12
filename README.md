@@ -4,6 +4,7 @@
 
 - 立即遊玩：https://jamiace.github.io/Night_Market_Emergency/
 - 玩法說明：https://jamiace.github.io/Night_Market_Emergency/how-to.html
+- 角色動畫對位工具：https://jamiace.github.io/Night_Market_Emergency/tools/sprite-align.html
 - 線上對戰：建立房間後把邀請連結（`?room=房間碼`）傳給朋友。
 
 ## 素材與授權

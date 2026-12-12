@@ -47,6 +47,14 @@
 | `stall_luwei.png` | 滷味 |
 | `stall_tanghulu.png` | 糖葫蘆 |
 
+## 角色動畫的格子順序與位移（對位工具）
+
+用 [對位工具](https://jamiace.github.io/Night_Market_Emergency/tools/sprite-align.html)（`tools/sprite-align.html`）設定 player1／player2 每個動畫要播哪幾格、順序、每一格的 X/Y 位移、播放速度、腳底位置與遊戲中高度。設定存在 `assets/sprites.json`，遊戲會讀它。
+
+- 「存到這台電腦的遊戲」：只存在這台電腦的瀏覽器，重新整理遊戲馬上看到，適合邊調邊試。
+- 「下載 sprites.json」：把下載的檔案放進 `assets/` 覆蓋並推上 GitHub，所有人玩都會套用。
+- 這台電腦存的設定會優先於 `assets/sprites.json`；想看回 GitHub 上的版本，在工具裡按「匯入 JSON」載入它再存一次即可。
+
 ## 放好之後
 
 把圖 commit + push 到 `game/Night_Market_Emergency/assets/`，GitHub Pages 更新後（約 1 分鐘）重新整理遊戲就會看到。

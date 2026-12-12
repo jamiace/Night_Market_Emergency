@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>角色動畫對位工具｜夜市急急便</title>
+<style>
+:root{--bg:#17131d;--pan:#221c2b;--pan2:#2c2437;--line:#3d3349;--tx:#f4ecdf;--mut:#a99bb6;--acc:#ffcf3f;--red:#ff6b6b;--ok:#7be0a0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;min-height:100vh}
+header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 16px;background:#100d15;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header h1{font-size:17px;margin:0 8px 0 0;font-weight:900;color:var(--acc)}
+.grp{display:flex;gap:6px;align-items:center}
+button,select,input,label.btn{font:inherit;color:var(--tx);background:var(--pan2);border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer}
+button:hover,label.btn:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);color:#1b1208;border-color:var(--acc);font-weight:700}
+button.on{background:#5a4a1c;border-color:var(--acc)}
+input[type=number]{width:76px;cursor:text}
+input[type=file]{display:none}
+main{display:grid;grid-template-columns:220px minmax(420px,1fr) 300px;gap:12px;padding:12px 16px}
+.pan{background:var(--pan);border:1px solid var(--line);border-radius:12px;padding:12px}
+.pan h2{font-size:13px;margin:0 0 8px;color:var(--mut);font-weight:700;letter-spacing:.05em}
+.anim{display:flex;justify-content:space-between;width:100%;text-align:left;margin-bottom:6px;padding:8px 10px}
+.anim small{color:var(--mut)}
+.anim.on small{color:var(--acc)}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.row span{color:var(--mut);min-width:64px}
+#ed{width:100%;height:560px;display:block;background:#0f0c13;border-radius:8px;cursor:grab;touch-action:none}
+#ed.drag{cursor:grabbing}
+#pv{width:100%;aspect-ratio:1;display:block;border-radius:8px;background:#2b2631}
+.hint{color:var(--mut);font-size:12.5px;margin:6px 0 0}
+.hint b{color:var(--tx)}
+#strip{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 8px;min-height:128px}
+.fr{flex:0 0 auto;width:92px;background:var(--pan2);border:2px solid var(--line);border-radius:10px;padding:4px;position:relative;cursor:pointer;user-select:none}
+.fr.on{border-color:var(--acc)}
+.fr.over{border-color:var(--ok);border-style:dashed}
+.fr canvas{width:80px;height:80px;display:block;margin:0 auto;background:#0f0c13;border-radius:6px}
+.fr .n{font-size:12px;color:var(--mut);display:flex;justify-content:space-between;margin-top:2px}
+.fr .x{position:absolute;top:2px;right:2px;width:22px;height:22px;padding:0;border-radius:50%;font-size:13px;line-height:1;background:#0009;border:none}
+.fr .x:hover{background:var(--red)}
+#sheetWrap{overflow:auto;max-height:540px;border-radius:8px;background:#0f0c13}
+#sheet{display:block;cursor:copy;image-rendering:auto}
+.bottom{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:12px}
+#msg{color:var(--ok);font-size:13px;min-height:1.5em}
+.kbd{display:inline-block;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;font-size:11.5px;color:var(--tx)}
+@media (max-width:1100px){main{grid-template-columns:1fr}.bottom{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>角色動畫對位工具</h1>
+  <div class="grp"><select id="who"><option value="player1">玩家 1（紅）player1.png</option><option value="player2">玩家 2（藍）player2.png</option></select>
+    <label class="btn" title="換一張新畫的圖來對位（不會改到你的檔案）">換圖試看…<input type="file" id="imgIn" accept="image/png,image/*"></label></div>
+  <div class="grp"><span style="color:var(--mut)">格子</span><input type="number" id="cols" min="1" max="20"> 欄 × <input type="number" id="rows" min="1" max="20"> 列</div>
+  <div class="grp" style="margin-left:auto">
+    <button id="undo" title="Ctrl+Z">復原</button>
+    <label class="btn">匯入 JSON…<input type="file" id="jsonIn" accept=".json,application/json"></label>
+    <button id="reset">還原預設</button>
+    <button id="copy">複製 JSON</button>
+    <button id="dl">下載 sprites.json</button>
+    <button class="pri" id="save" title="存在這台電腦的瀏覽器，開同一個網址的遊戲就會套用">存到這台電腦的遊戲</button>
+  </div>
+</header>
+<main>
+  <section class="pan">
+    <h2>動畫</h2>
+    <div id="anims"></div>
+    <div class="row"><span>播放速度</span><input type="number" id="fps" min="1" max="30" step="1"> 格／秒</div>
+    <p class="hint" id="fpsHint"></p>
+    <h2 style="margin-top:16px">整個角色</h2>
+    <div class="row"><span>腳底 X</span><input type="number" id="ax" step="0.5"> %</div>
+    <div class="row"><span>腳底 Y</span><input type="number" id="ay" step="0.5"> %</div>
+    <div class="row"><span>遊戲中高度</span><input type="number" id="hgt" step="1" min="20" max="300"> 點</div>
+    <p class="hint">腳底 X/Y 是每格裡「腳底中心」的位置（從格子左上角算，百分比），會對到遊戲裡的影子中心。高度是一格在遊戲中畫多高（地圖 1 格 = 48 點），寬度照原圖比例，不會壓扁。</p>
+  </section>
+
+  <section class="pan">
+    <h2 id="edTitle">對位</h2>
+    <canvas id="ed"></canvas>
+    <div class="row" style="margin-top:8px">
+      <span>這一格位移</span>X <input type="number" id="dx" step="1"> Y <input type="number" id="dy" step="1"> <span style="min-width:0">原圖像素</span>
+      <button id="zero">歸零</button>
+      <button id="copyPrev" title="把上一格的位移套到這一格">同上一格</button>
+      <button id="applyAll" title="把這一格的位移套到這個動畫所有格">套用到整個動畫</button>
+    </div>
+    <div class="row">
+      <button id="onion" class="on">殘影：上一格</button>
+      <button id="onionAll">殘影：全部格</button>
+      <button id="showCell" class="on">格子框</button>
+      <span style="min-width:0;margin-left:auto;color:var(--mut)">縮放</span><input type="range" id="zoom" min="1" max="6" step="0.25" value="3">
+    </div>
+    <p class="hint">在畫面上<b>拖曳</b>移動這一格；<span class="kbd">←↑→↓</span> 一次移 1 像素，加 <span class="kbd">Shift</span> 一次 10；<span class="kbd">A</span>/<span class="kbd">D</span> 或 <span class="kbd">,</span>/<span class="kbd">.</span> 換上一格／下一格；<span class="kbd">空白鍵</span> 播放／暫停。黃色十字是腳底中心，橫線是地面。</p>
+  </section>
+
+  <section class="pan">
+    <h2>預覽（循環播放）</h2>
+    <canvas id="pv" width="560" height="560"></canvas>
+    <div class="row" style="margin-top:8px">
+      <button id="play" class="on">暫停</button>
+      <button id="flip">往左看</button>
+      <button id="bob">跑步彈跳</button>
+    </div>
+    <div class="row"><span>預覽放大</span><input type="range" id="pz" min="1" max="4" step="0.25" value="2.5"></div>
+    <p class="hint">預覽是遊戲裡的大小乘上放大倍數，含遊戲的影子。灰框是 1 格地圖（48 點）。</p>
+    <div id="msg"></div>
+  </section>
+
+  <div class="bottom">
+    <section class="pan">
+      <h2 id="stripTitle">播放順序</h2>
+      <div id="strip"></div>
+      <p class="hint"><b>拖曳</b>小圖改順序；點小圖選取來對位；右上 × 移除。同一格可以重複放（例如 1-2-3-2）。要加格子，點右邊整張圖上的格子。</p>
+    </section>
+    <section class="pan">
+      <h2>整張圖（點格子加到播放順序最後面）</h2>
+      <div id="sheetWrap"><canvas id="sheet"></canvas></div>
+      <p class="hint">按住 <span class="kbd">Shift</span> 點：取代目前選取的那一格。格子按「欄 × 列」平均切，圖本身不會被裁切或縮放。</p>
+    </section>
+  </div>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+const ANIMS=[['run','一般跑步'],['urgent','內急跑步'],['dizzy','暈眩'],['eat','原地開吃'],['idle','原地等待／排隊']];
+const FPS_HINT={run:'跑步速度：正常移動速度時每秒幾格，跑更快（珍奶、放屁衝刺）會自動加快。',urgent:'內急：跑步時跟著移動速度，站著不動時也用這個速度抖。',dizzy:'被臭暈、掉進人孔蓋時播放。',eat:'排隊排完、開始吃的時候播放。',idle:'站著不動、排隊中的時候播放。'};
+const LS_KEY='yeshi-sprites';
+function sprDefault(i){const an=[[.492,.983],[.51,.993]][i]||[.5,.99],n={run:5,urgent:5,dizzy:4,eat:4,idle:6},fps={run:14,urgent:14,dizzy:7,eat:5,idle:4};
+  const a={};ANIMS.forEach(([k],row)=>{a[k]={fps:fps[k],frames:Array.from({length:n[k]},(_,c)=>({c,r:row,dx:0,dy:0}))}});return{cols:6,rows:5,anchor:an,height:94,anims:a}}
+function defaults(){return{player1:sprDefault(0),player2:sprDefault(1)}}
+function normalize(o){const d=defaults();if(!o||typeof o!=='object')return d;
+  for(const k of['player1','player2'])if(o[k]&&o[k].anims){const v=o[k];d[k]={cols:+v.cols||6,rows:+v.rows||5,anchor:v.anchor||d[k].anchor,height:+v.height||94,anims:Object.assign(d[k].anims,v.anims)}}
+  return d}
+let CFG=defaults(),who='player1',cur='run',sel=0,playing=true,flip=false,bob=false;
+const IMG={};let customImg=null;
+const hist=[];function snap(){hist.push(JSON.stringify(CFG));if(hist.length>200)hist.shift()}
+function S(){return CFG[who]}
+function A(){return S().anims[cur]}
+function img(){return customImg||IMG[who]}
+function cell(){const im=img(),s=S();return im?{w:im.width/s.cols,h:im.height/s.rows}:{w:108,h:133}}
+function say(t,bad){const m=$('#msg');m.style.color=bad?'var(--red)':'var(--ok)';m.textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>m.textContent='',4000)}
+
+/* ---------- 讀圖與設定 ---------- */
+function loadImg(n){return new Promise(ok=>{const im=new Image();im.onload=()=>{IMG[n]=im;ok()};im.onerror=()=>ok();im.src='../assets/'+n+'.png?'+Date.now()})}
+async function boot(){
+  await Promise.all([loadImg('player1'),loadImg('player2')]);
+  let src='預設值';
+  try{const r=await fetch('../assets/sprites.json',{cache:'no-cache'});if(r.ok){CFG=normalize(await r.json());src='遊戲裡的 sprites.json'}}catch(e){}
+  try{const l=localStorage.getItem(LS_KEY);if(l){CFG=normalize(JSON.parse(l));src='這台電腦存的設定'}}catch(e){}
+  say('已載入：'+src);syncUI();
+}
+
+/* ---------- 介面同步 ---------- */
+function syncUI(){const s=S();
+  $('#who').value=who;$('#cols').value=s.cols;$('#rows').value=s.rows;
+  $('#ax').value=+(s.anchor[0]*100).toFixed(2);$('#ay').value=+(s.anchor[1]*100).toFixed(2);$('#hgt').value=s.height;
+  const box=$('#anims');box.innerHTML='';
+  for(const [k,name] of ANIMS){const b=document.createElement('button');b.className='anim'+(k===cur?' on':'');b.innerHTML=`<span>${name}</span><small>${s.anims[k].frames.length} 格</small>`;b.onclick=()=>{cur=k;sel=0;syncUI()};box.appendChild(b)}
+  $('#fps').value=A().fps;$('#fpsHint').textContent=FPS_HINT[cur];
+  if(sel>=A().frames.length)sel=Math.max(0,A().frames.length-1);
+  syncFrame();buildStrip();drawSheet();
+}
+function syncFrame(){const f=A().frames[sel],name=ANIMS.find(a=>a[0]===cur)[1];
+  $('#edTitle').textContent=f?`對位：${name}　第 ${sel+1} / ${A().frames.length} 格（原圖第 ${f.r+1} 列第 ${f.c+1} 欄）`:`對位：${name}（還沒有格子，點下方整張圖加入）`;
+  $('#stripTitle').textContent=`播放順序：${name}`;
+  $('#dx').value=f?f.dx:0;$('#dy').value=f?f.dy:0;
+  document.querySelectorAll('.fr').forEach((e,i)=>e.classList.toggle('on',i===sel));drawSheet();
+}
+function drawThumb(c,f){const g=c.getContext('2d'),im=img(),{w,h}=cell();c.width=160;c.height=160;g.clearRect(0,0,160,160);if(!im)return;
+  const k=Math.min(150/w,150/h),dw=w*k,dh=h*k;g.drawImage(im,f.c*w,f.r*h,w,h,(160-dw)/2,(160-dh)/2,dw,dh)}
+let dragFrom=-1;
+function buildStrip(){const st=$('#strip');st.innerHTML='';
+  A().frames.forEach((f,i)=>{const d=document.createElement('div');d.className='fr'+(i===sel?' on':'');d.draggable=true;
+    const c=document.createElement('canvas');drawThumb(c,f);d.appendChild(c);
+    const n=document.createElement('div');n.className='n';n.innerHTML=`<b>${i+1}</b><span>${f.r+1}-${f.c+1}${f.dx||f.dy?' ✥':''}</span>`;d.appendChild(n);
+    const x=document.createElement('button');x.className='x';x.textContent='×';x.title='移除這一格';x.onclick=e=>{e.stopPropagation();snap();A().frames.splice(i,1);if(sel>=i&&sel>0)sel--;syncUI()};d.appendChild(x);
+    d.onclick=()=>{sel=i;syncFrame()};
+    d.ondragstart=e=>{dragFrom=i;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',''+i)};
+    d.ondragover=e=>{e.preventDefault();d.classList.add('over')};d.ondragleave=()=>d.classList.remove('over');
+    d.ondrop=e=>{e.preventDefault();d.classList.remove('over');if(dragFrom<0||dragFrom===i)return;snap();const F=A().frames,[m]=F.splice(dragFrom,1);F.splice(i,0,m);sel=i;dragFrom=-1;syncUI()};
+    st.appendChild(d)})}
+
+/* ---------- 整張圖 ---------- */
+const sh=$('#sheet');
+function drawSheet(){const im=img(),s=S();if(!im)return;const ww=$('#sheetWrap').clientWidth||560,k=Math.min(1,ww/im.width,520/im.height);sh.width=im.width;sh.height=im.height;sh.style.width=im.width*k+'px';
+  const g=sh.getContext('2d');g.clearRect(0,0,sh.width,sh.height);g.drawImage(im,0,0);const {w,h}=cell();
+  const used=new Set(A().frames.map(f=>f.c+','+f.r));
+  for(let r=0;r<s.rows;r++)for(let c=0;c<s.cols;c++){const u=used.has(c+','+r);g.lineWidth=u?4:1.5;g.strokeStyle=u?'#ffcf3f':'rgba(255,255,255,.35)';g.strokeRect(c*w+1,r*h+1,w-2,h-2);
+    g.font='bold 18px sans-serif';g.fillStyle='rgba(0,0,0,.6)';g.fillRect(c*w+3,r*h+3,44,22);g.fillStyle=u?'#ffcf3f':'#fff';g.fillText(`${r+1}-${c+1}`,c*w+7,r*h+20)}
+  const f=A().frames[sel];if(f){g.lineWidth=5;g.strokeStyle='#7be0a0';g.strokeRect(f.c*w+3,f.r*h+3,w-6,h-6)}}
+sh.addEventListener('click',e=>{const im=img();if(!im)return;const b=sh.getBoundingClientRect(),x=(e.clientX-b.left)*sh.width/b.width,y=(e.clientY-b.top)*sh.height/b.height,{w,h}=cell();
+  const c=Math.floor(x/w),r=Math.floor(y/h);if(c<0||r<0||c>=S().cols||r>=S().rows)return;snap();
+  if(e.shiftKey&&A().frames[sel]){const f=A().frames[sel];f.c=c;f.r=r}else{A().frames.push({c,r,dx:0,dy:0});sel=A().frames.length-1}
+  syncUI();$('#strip').scrollLeft=1e5});
+
+/* ---------- 對位畫面 ---------- */
+const ed=$('#ed'),eg=ed.getContext('2d');
+function edGeom(){const W=ed.width,H=ed.height,z=+$('#zoom').value*(devicePixelRatio||1)/1.5,s=S(),{w,h}=cell();
+  // 腳底中心放在畫面中下方
+  return{W,H,z,ox:W/2,oy:H*0.78,w,h,an:s.anchor}}
+function drawCell(g,f,G,alpha){const im=img();if(!im||!f)return;const x=G.ox+(-G.w*G.an[0]+f.dx)*G.z,y=G.oy+(-G.h*G.an[1]+f.dy)*G.z;
+  g.save();g.globalAlpha=alpha;g.imageSmoothingEnabled=G.z<2;g.drawImage(im,f.c*G.w,f.r*G.h,G.w,G.h,x,y,G.w*G.z,G.h*G.z);
+  g.restore();return{x,y}}
+function drawEd(){const r=ed.getBoundingClientRect(),dpr=devicePixelRatio||1;if(ed.width!==Math.round(r.width*dpr)||ed.height!==Math.round(r.height*dpr)){ed.width=Math.round(r.width*dpr);ed.height=Math.round(r.height*dpr)}
+  const G=edGeom(),g=eg,F=A().frames,f=F[sel];g.clearRect(0,0,G.W,G.H);
+  // 格線背景
+  g.strokeStyle='rgba(255,255,255,.05)';g.lineWidth=1;const step=10*G.z;for(let x=G.ox%step;x<G.W;x+=step){g.beginPath();g.moveTo(x,0);g.lineTo(x,G.H);g.stroke()}for(let y=G.oy%step;y<G.H;y+=step){g.beginPath();g.moveTo(0,y);g.lineTo(G.W,y);g.stroke()}
+  // 殘影
+  if(F.length>1){if($('#onionAll').classList.contains('on'))F.forEach((o,i)=>{if(i!==sel)drawCell(g,o,G,.16)});
+    else if($('#onion').classList.contains('on'))drawCell(g,F[(sel-1+F.length)%F.length],G,.3)}
+  if(f){const p=drawCell(g,f,G,1);if(p&&$('#showCell').classList.contains('on')){g.setLineDash([6,5]);g.strokeStyle='rgba(123,224,160,.8)';g.lineWidth=1.5;g.strokeRect(p.x,p.y,G.w*G.z,G.h*G.z);g.setLineDash([])}}
+  // 地面與腳底十字
+  g.strokeStyle='rgba(255,207,63,.55)';g.lineWidth=1.5;g.beginPath();g.moveTo(0,G.oy);g.lineTo(G.W,G.oy);g.stroke();
+  g.strokeStyle='#ffcf3f';g.lineWidth=2;g.beginPath();g.moveTo(G.ox-14,G.oy);g.lineTo(G.ox+14,G.oy);g.moveTo(G.ox,G.oy-14);g.lineTo(G.ox,G.oy+14);g.stroke();
+  // 遊戲影子大小參考
+  const sc=G.z*G.h/S().height;g.strokeStyle='rgba(255,255,255,.35)';g.setLineDash([4,4]);g.beginPath();g.ellipse(G.ox,G.oy-1*sc,15*sc,5*sc,0,0,7);g.stroke();g.setLineDash([])}
+let drag=null;
+ed.addEventListener('pointerdown',e=>{const f=A().frames[sel];if(!f)return;ed.setPointerCapture(e.pointerId);ed.classList.add('drag');snap();drag={x:e.clientX,y:e.clientY,dx:f.dx,dy:f.dy}});
+ed.addEventListener('pointermove',e=>{if(!drag)return;const f=A().frames[sel],G=edGeom(),k=(devicePixelRatio||1)/G.z;f.dx=Math.round(drag.dx+(e.clientX-drag.x)*k);f.dy=Math.round(drag.dy+(e.clientY-drag.y)*k);$('#dx').value=f.dx;$('#dy').value=f.dy});
+const endDrag=()=>{if(!drag)return;const f=A().frames[sel];if(f&&f.dx===drag.dx&&f.dy===drag.dy)hist.pop();drag=null;ed.classList.remove('drag');buildStrip()};
+ed.addEventListener('pointerup',endDrag);ed.addEventListener('pointercancel',endDrag);
+ed.addEventListener('wheel',e=>{e.preventDefault();const z=$('#zoom');z.value=Math.min(6,Math.max(1,+z.value-Math.sign(e.deltaY)*.25))},{passive:false});
+
+/* ---------- 預覽 ---------- */
+const pv=$('#pv'),pg=pv.getContext('2d');let t0=performance.now(),pt=0,last=performance.now();
+function drawPv(now){const dt=(now-last)/1000;last=now;if(playing)pt+=dt;const W=pv.width,H=pv.height,s=S(),im=img(),F=A().frames,{w,h}=cell(),Z=+$('#pz').value;
+  pg.fillStyle='#2b2631';pg.fillRect(0,0,W,H);
+  pg.save();pg.translate(W/2,H*0.62);pg.scale(Z,Z);
+  pg.strokeStyle='rgba(255,255,255,.12)';pg.lineWidth=1/Z;for(let i=-3;i<=3;i++){pg.beginPath();pg.moveTo(i*48-24,-200);pg.lineTo(i*48-24,200);pg.stroke();pg.beginPath();pg.moveTo(-200,i*48-24+15);pg.lineTo(200,i*48-24+15);pg.stroke()}
+  pg.fillStyle='rgba(0,0,0,.4)';pg.beginPath();pg.ellipse(0,14,15,5,0,0,7);pg.fill();
+  if(im&&F.length){const k=playing?Math.floor(pt*A().fps)%F.length:sel,f=F[k],dh=s.height,dw=dh*w/h,sc=dh/h,b=bob&&(cur==='run'||cur==='urgent')?Math.sin(pt*11)*2*.4:0;
+    pg.save();pg.scale(flip?-1:1,1);pg.drawImage(im,f.c*w,f.r*h,w,h,-dw*s.anchor[0]+f.dx*sc,15-dh*s.anchor[1]+f.dy*sc+b,dw,dh);pg.restore();}
+  pg.restore();
+  pg.fillStyle='rgba(255,255,255,.55)';pg.font='22px sans-serif';pg.fillText(F.length?`${playing?Math.floor(pt*A().fps)%F.length+1:sel+1} / ${F.length}`:'沒有格子',14,32);
+}
+function loop(now){drawEd();drawPv(now);requestAnimationFrame(loop)}
+
+/* ---------- 控制項 ---------- */
+$('#who').onchange=e=>{who=e.target.value;customImg=null;sel=0;syncUI()};
+$('#imgIn').onchange=e=>{const fl=e.target.files[0];if(!fl)return;const im=new Image();im.onload=()=>{customImg=im;say('換成 '+fl.name+'（只在這個工具裡試看）');syncUI()};im.src=URL.createObjectURL(fl);e.target.value=''};
+for(const id of['cols','rows'])$('#'+id).onchange=e=>{const v=Math.max(1,Math.round(+e.target.value||1));snap();S()[id]=v;syncUI()};
+$('#ax').onchange=e=>{snap();S().anchor[0]=(+e.target.value||0)/100;syncUI()};
+$('#ay').onchange=e=>{snap();S().anchor[1]=(+e.target.value||0)/100;syncUI()};
+$('#hgt').onchange=e=>{snap();S().height=Math.max(10,+e.target.value||94);syncUI()};
+$('#fps').onchange=e=>{snap();A().fps=Math.max(1,Math.min(60,+e.target.value||1));syncUI()};
+for(const id of['dx','dy'])$('#'+id).onchange=e=>{const f=A().frames[sel];if(!f)return;snap();f[id]=Math.round(+e.target.value||0);buildStrip()};
+$('#zero').onclick=()=>{const f=A().frames[sel];if(!f)return;snap();f.dx=f.dy=0;syncFrame();buildStrip()};
+$('#copyPrev').onclick=()=>{const F=A().frames,f=F[sel],p=F[sel-1];if(!f||!p)return;snap();f.dx=p.dx;f.dy=p.dy;syncFrame();buildStrip()};
+$('#applyAll').onclick=()=>{const f=A().frames[sel];if(!f)return;snap();for(const o of A().frames){o.dx=f.dx;o.dy=f.dy}buildStrip();say('已套用到整個動畫')};
+$('#onion').onclick=e=>{e.target.classList.toggle('on');$('#onionAll').classList.remove('on')};
+$('#onionAll').onclick=e=>{e.target.classList.toggle('on');$('#onion').classList.remove('on')};
+$('#showCell').onclick=e=>e.target.classList.toggle('on');
+$('#play').onclick=()=>{playing=!playing;$('#play').textContent=playing?'暫停':'播放';$('#play').classList.toggle('on',playing)};
+$('#flip').onclick=e=>{flip=!flip;e.target.classList.toggle('on',flip)};
+$('#bob').onclick=e=>{bob=!bob;e.target.classList.toggle('on',bob)};
+$('#undo').onclick=()=>{const s=hist.pop();if(s){CFG=JSON.parse(s);syncUI();say('已復原')}};
+$('#reset').onclick=()=>{if(!confirm('把兩個角色都還原成預設的格子順序和位移？（還沒存的修改會不見）'))return;snap();CFG=defaults();syncUI();say('已還原預設，記得存檔')};
+function fmt(o){// 每一格一行，方便看
+  return JSON.stringify(o,null,1).replace(/\{\s*"c": (\d+),\s*"r": (\d+),\s*"dx": (-?\d+),\s*"dy": (-?\d+)\s*\}/g,'{"c":$1,"r":$2,"dx":$3,"dy":$4}').replace(/"anchor": \[\s*([\d.]+),\s*([\d.]+)\s*\]/g,'"anchor": [$1, $2]')+'\n'}
+function clean(){const o=JSON.parse(JSON.stringify(CFG));for(const k in o)o[k].anchor=o[k].anchor.map(v=>+(+v).toFixed(4));return o}
+$('#dl').onclick=()=>{const b=new Blob([fmt(clean())],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='sprites.json';a.click();say('已下載 sprites.json：放進遊戲的 assets/ 資料夾覆蓋後推上 GitHub')};
+$('#copy').onclick=async()=>{try{await navigator.clipboard.writeText(fmt(clean()));say('JSON 已複製')}catch(e){say('複製失敗，請改用下載',1)}};
+$('#save').onclick=()=>{try{localStorage.setItem(LS_KEY,JSON.stringify(clean()));say('已存到這台電腦：重新整理遊戲就會套用（只有這台電腦、這個瀏覽器）')}catch(e){say('存檔失敗',1)}};
+$('#jsonIn').onchange=e=>{const fl=e.target.files[0];if(!fl)return;fl.text().then(t=>{snap();CFG=normalize(JSON.parse(t));syncUI();say('已匯入 '+fl.name)}).catch(()=>say('這個檔案讀不懂',1));e.target.value=''};
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type!=='range'||e.target.tagName==='SELECT')return;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$('#undo').click();return}
+  const F=A().frames,f=F[sel],st=e.shiftKey?10:1,mv={ArrowLeft:[-st,0],ArrowRight:[st,0],ArrowUp:[0,-st],ArrowDown:[0,st]}[e.key];
+  if(mv&&f){e.preventDefault();if(!e.repeat)snap();f.dx+=mv[0];f.dy+=mv[1];syncFrame();buildStrip();return}
+  if(F.length&&(e.key==='a'||e.key==='A'||e.key===',')){sel=(sel-1+F.length)%F.length;syncFrame();return}
+  if(F.length&&(e.key==='d'||e.key==='D'||e.key==='.')){sel=(sel+1)%F.length;syncFrame();return}
+  if(e.key===' '){e.preventDefault();$('#play').click()}});
+window.addEventListener('resize',()=>drawSheet());
+window.addEventListener('beforeunload',e=>{if(hist.length&&!saved()){e.preventDefault();e.returnValue=''}});
+function saved(){try{return localStorage.getItem(LS_KEY)===JSON.stringify(clean())}catch(e){return true}}
+boot();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
