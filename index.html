@@ -325,15 +325,23 @@ $('#hMute').onclick=()=>$('#muteBtn').click();
 const keys=new Set(),pressed=new Set();
 // 用實體按鍵位置判斷（e.code），中文輸入法（注音）開著時 WASD 也能用
 function keyName(e){const c=e.code||'';if(c.startsWith('Key'))return c.slice(3).toLowerCase();if(c==='Space')return ' ';if(c==='Enter'||c==='NumpadEnter')return 'Enter';if(c.startsWith('Arrow'))return c;const k=e.key||'';return k.length===1?k.toLowerCase():k}
-addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&state!=='play')return;const k=keyName(e);if(state==='play'&&(k.startsWith('Arrow')||k===' '||k==='Enter'||'wasdf'.includes(k)&&k.length===1))e.preventDefault();if(!keys.has(k))pressed.add(k);keys.add(k)});
-addEventListener('keyup',e=>{keys.delete(keyName(e))});
-// 除錯：網址加 ?debug=1 會在左下角顯示收到的按鍵、狀態、FPS
-const DBG=/[?&]debug=1/.test(location.search);let dbgEl=null,dbgKey='-',dbgFr=0,dbgT0=0,dbgFps=0;
-if(DBG){dbgEl=document.createElement('pre');dbgEl.style.cssText='position:fixed;left:6px;bottom:6px;z-index:99;margin:0;padding:6px 8px;background:#000c;color:#0f0;font:12px/1.4 monospace;pointer-events:none;white-space:pre';document.body.appendChild(dbgEl);
-  addEventListener('keydown',e=>{dbgKey=`key=${e.key} code=${e.code} target=${e.target.tagName}${e.target.id?'#'+e.target.id:''}`},true)}
+// 在 capture 階段收鍵盤：Firefox 的某些擴充功能（例如 Vim 類快捷鍵）會在冒泡前把按鍵攔下
+const keyDownAt={},keyRel={},DBGLOG=[];let dbgBub=0,dbgCap=0,dbgMoved=0;
+function dlog(s){DBGLOG.push(((performance.now()/1000)%1000).toFixed(2)+' '+s);if(DBGLOG.length>10)DBGLOG.shift()}
+addEventListener('keydown',e=>{dbgCap++;const k=keyName(e);dlog(`down ${k} (${e.key}/${e.code}) on ${e.target.tagName}${e.repeat?' repeat':''}`);
+  if(e.target.tagName==='INPUT'&&state!=='play')return;keyDownAt[k]=performance.now();if(keyRel[k]){clearTimeout(keyRel[k]);keyRel[k]=0}
+  if(state==='play'&&(k.startsWith('Arrow')||k===' '||k==='Enter'||k.length===1&&'wasdf'.includes(k)))e.preventDefault();if(!keys.has(k))pressed.add(k);keys.add(k)},true);
+addEventListener('keydown',()=>{dbgBub++});
+// 有些電腦會在 keydown 後幾毫秒就送 keyup（按住也一樣），這種緊貼的 keyup 等 0.6 秒沒有新的 keydown 才放開
+addEventListener('keyup',e=>{const k=keyName(e),dt=performance.now()-(keyDownAt[k]||0);dlog(`up ${k} after ${dt|0}ms`);
+  if(dt<40){if(keyRel[k])clearTimeout(keyRel[k]);keyRel[k]=setTimeout(()=>{keys.delete(k);keyRel[k]=0},600)}else keys.delete(k)},true);
+addEventListener('blur',e=>{if(e.target===window){dlog('window blur');keys.clear()}});
+// 除錯：網址加 ?debug=1 會在左下角顯示按鍵紀錄（保留最近 10 筆，截圖按鍵不會洗掉前面的紀錄）
+const DBG=/[?&]debug=1/.test(location.search);let dbgEl=null,dbgFr=0,dbgT0=0,dbgFps=0;
+if(DBG){dbgEl=document.createElement('pre');dbgEl.style.cssText='position:fixed;left:6px;bottom:6px;z-index:99;margin:0;padding:6px 8px;background:#000d;color:#0f0;font:12px/1.4 monospace;pointer-events:none;white-space:pre';document.body.appendChild(dbgEl)}
 function dbgTick(now){if(!DBG)return;dbgFr++;if(now-dbgT0>1000){dbgFps=dbgFr;dbgFr=0;dbgT0=now}
-  const p=players[0],inp=p?readInput(p.ctrl):null;dbgEl.textContent=`state=${state} mode=${mode} fps=${dbgFps} touch=${isTouch}\nlast ${dbgKey}\nheld=[${[...keys].join(',')}]\n`+(p?`p1 ctrl=${p.ctrl} x=${p.x|0} y=${p.y|0} stun=${p.stun.toFixed(1)} in=${inp.x},${inp.y}`:'')}addEventListener('blur',()=>keys.clear());
-addEventListener('blur',()=>keys.clear());
+  const p=players[0],inp=p?readInput(p.ctrl):null;if(p&&state==='play')dbgMoved=Math.max(dbgMoved,Math.hypot(p.x-SPAWN.x+26,p.y-SPAWN.y)|0);
+  dbgEl.textContent=`state=${state} mode=${mode} fps=${dbgFps} touch=${isTouch} ua=${/Firefox/.test(navigator.userAgent)?'Firefox':'other'}\nkeydown capture=${dbgCap} bubble=${dbgBub}  held=[${[...keys].join(',')}]\n`+(p?`p1 x=${p.x|0} y=${p.y|0} in=${inp.x},${inp.y} 最遠離開出生點=${dbgMoved}px\n`:'')+DBGLOG.join('\n')}
 const joy={on:false,x:0,y:0,id:null,ox:0,oy:0},touchFart={v:false};
 const isTouch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window)||navigator.maxTouchPoints>0;
 if(isTouch){document.getElementById('localBtn').classList.add('hidden');document.getElementById('help').classList.add('hidden')}
