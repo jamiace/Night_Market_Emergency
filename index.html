@@ -625,13 +625,22 @@ function drawPlayer(p,t){const x=p.x,y=p.y,b=12+Math.min(1,p.f/100)*6,bob=Math.s
   if(p.stun>0&&!pim){cx.fillStyle='#ffe066';for(let i=0;i<3;i++){const a=t*6+i*2.1;cx.fillRect(Math.cos(a)*14-2,(pim?-70:-28)+Math.sin(a)*4-2,4,4)}}
   cx.globalAlpha=1;cx.font='700 22px "Noto Sans TC",sans-serif';cx.textAlign='center';const w=cx.measureText(p.name).width+12;cx.fillStyle='rgba(0,0,0,.6)';const LY=pim?-42:0;cx.fillRect(-w/2,-62+LY,w,28);cx.fillStyle=p.col;cx.fillRect(-w/2,-36+LY,w,3);cx.fillStyle='#fff';cx.fillText(p.name,0,-40+LY);
   // 吃東西進度
-  if(p.ph===1&&p.eat>=0&&p.ep>0){const R=40,q=p.ep<EAT_WAIT,k=q?p.ep/EAT_WAIT:(p.ep-EAT_WAIT)/EAT_TIME,col=q?'#ffffff':'#ffcf3f',pul=q?1+Math.sin(t*10)*.06:1;
-    cx.save();cx.translate(0,4);cx.scale(pul,pul*.62);
-    cx.lineWidth=11;cx.strokeStyle='rgba(0,0,0,.65)';cx.beginPath();cx.arc(0,0,R,0,7);cx.stroke();
-    cx.shadowColor=col;cx.shadowBlur=14;cx.lineWidth=8;cx.strokeStyle=col;cx.lineCap='round';cx.beginPath();cx.arc(0,0,R,-Math.PI/2,-Math.PI/2+Math.max(.02,k)*Math.PI*2);cx.stroke();cx.restore();
-    const txt=q?'排隊中 '+Math.ceil(EAT_WAIT-p.ep):'開吃中';cx.font='900 26px "Noto Sans TC",sans-serif';cx.textAlign='center';cx.lineWidth=6;cx.strokeStyle='#000';cx.lineJoin='round';
-    const w=cx.measureText(txt).width+22;cx.fillStyle=q?'rgba(232,52,60,.95)':'rgba(40,30,10,.9)';cx.beginPath();cx.roundRect?cx.roundRect(-w/2,40,w,36,18):cx.rect(-w/2,40,w,36);cx.fill();
-    cx.fillStyle=q?'#fff':'#ffcf3f';cx.fillText(txt,0,67)}
+  if(p.ph===1&&p.eat>=0&&p.ep>0){cx.font='900 26px "Noto Sans TC",sans-serif';cx.textAlign='center';cx.lineJoin='round';
+    if(p.ep<EAT_WAIT){
+      // 排隊：橫向進度條＋沙漏，不畫圈，避免跟開吃的圈搞混
+      const k=p.ep/EAT_WAIT,W=150,H=36,x0=-W/2,y0=40,rr=(x,y,w,h,r)=>{cx.beginPath();cx.roundRect?cx.roundRect(x,y,w,h,r):cx.rect(x,y,w,h)};
+      cx.fillStyle='rgba(0,0,0,.78)';rr(x0-3,y0-3,W+6,H+6,20);cx.fill();
+      cx.save();rr(x0,y0,W,H,18);cx.clip();cx.fillStyle='#e8343c';cx.fillRect(x0,y0,W*k,H);
+      cx.fillStyle='rgba(255,255,255,.18)';for(let i=-2;i<12;i++){const sx=x0+((i*22+t*40)%(W+44))-22;cx.beginPath();cx.moveTo(sx,y0+H);cx.lineTo(sx+12,y0+H);cx.lineTo(sx+24,y0);cx.lineTo(sx+12,y0);cx.fill()}cx.restore();
+      // 沙漏
+      const hx=x0+22,hy=y0+H/2,fl=Math.floor(t*2)%2?-1:1;cx.save();cx.translate(hx,hy);cx.scale(1,fl);cx.strokeStyle='#fff';cx.lineWidth=2.5;cx.beginPath();cx.moveTo(-8,-12);cx.lineTo(8,-12);cx.lineTo(-8,12);cx.lineTo(8,12);cx.closePath();cx.stroke();cx.fillStyle='#ffcf3f';cx.beginPath();cx.moveTo(-5,9);cx.lineTo(5,9);cx.lineTo(0,3);cx.fill();cx.restore();
+      cx.lineWidth=5;cx.strokeStyle='#000';const txt='排隊中 '+Math.ceil(EAT_WAIT-p.ep);cx.strokeText(txt,12,y0+27);cx.fillStyle='#fff';cx.fillText(txt,12,y0+27)}
+    else{
+      // 開吃：黃色發光圈
+      const R=40,k=(p.ep-EAT_WAIT)/EAT_TIME;cx.save();cx.translate(0,4);cx.scale(1,.62);
+      cx.lineWidth=11;cx.strokeStyle='rgba(0,0,0,.65)';cx.beginPath();cx.arc(0,0,R,0,7);cx.stroke();
+      cx.shadowColor='#ffcf3f';cx.shadowBlur=14;cx.lineWidth=8;cx.strokeStyle='#ffcf3f';cx.lineCap='round';cx.beginPath();cx.arc(0,0,R,-Math.PI/2,-Math.PI/2+Math.max(.02,k)*Math.PI*2);cx.stroke();cx.restore();
+      cx.lineWidth=6;cx.strokeStyle='#000';cx.strokeText('開吃中',0,67);cx.fillStyle='#ffcf3f';cx.fillText('開吃中',0,67)}}
   let my=pim?-130:-72;for(const m of p.msgs){cx.globalAlpha=Math.min(1,m.life);cx.font='900 26px "Noto Sans TC",sans-serif';cx.lineWidth=6;cx.strokeStyle='rgba(0,0,0,.8)';cx.strokeText(m.text,0,my-(2.2-m.life)*10);cx.fillStyle=m.col;cx.fillText(m.text,0,my-(2.2-m.life)*10);my-=32}
   cx.globalAlpha=1;cx.restore()}
 function bar(x,y,w,v,col,label){cx.fillStyle='rgba(0,0,0,.55)';cx.fillRect(x,y,w,30);cx.fillStyle=col;cx.fillRect(x+3,y+3,(w-6)*clamp(v/100,0,1),24);cx.font='900 22px "Noto Sans TC",sans-serif';cx.textAlign='left';cx.lineWidth=4;cx.strokeStyle='rgba(0,0,0,.75)';cx.strokeText(label,x+8,y+23);cx.fillStyle='#fff';cx.fillText(label,x+8,y+23)}
