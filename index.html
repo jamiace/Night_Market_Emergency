@@ -326,7 +326,13 @@ const keys=new Set(),pressed=new Set();
 // 用實體按鍵位置判斷（e.code），中文輸入法（注音）開著時 WASD 也能用
 function keyName(e){const c=e.code||'';if(c.startsWith('Key'))return c.slice(3).toLowerCase();if(c==='Space')return ' ';if(c==='Enter'||c==='NumpadEnter')return 'Enter';if(c.startsWith('Arrow'))return c;const k=e.key||'';return k.length===1?k.toLowerCase():k}
 addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&state!=='play')return;const k=keyName(e);if(state==='play'&&(k.startsWith('Arrow')||k===' '||k==='Enter'||'wasdf'.includes(k)&&k.length===1))e.preventDefault();if(!keys.has(k))pressed.add(k);keys.add(k)});
-addEventListener('keyup',e=>{keys.delete(keyName(e))});addEventListener('blur',()=>keys.clear());
+addEventListener('keyup',e=>{keys.delete(keyName(e))});
+// 除錯：網址加 ?debug=1 會在左下角顯示收到的按鍵、狀態、FPS
+const DBG=/[?&]debug=1/.test(location.search);let dbgEl=null,dbgKey='-',dbgFr=0,dbgT0=0,dbgFps=0;
+if(DBG){dbgEl=document.createElement('pre');dbgEl.style.cssText='position:fixed;left:6px;bottom:6px;z-index:99;margin:0;padding:6px 8px;background:#000c;color:#0f0;font:12px/1.4 monospace;pointer-events:none;white-space:pre';document.body.appendChild(dbgEl);
+  addEventListener('keydown',e=>{dbgKey=`key=${e.key} code=${e.code} target=${e.target.tagName}${e.target.id?'#'+e.target.id:''}`},true)}
+function dbgTick(now){if(!DBG)return;dbgFr++;if(now-dbgT0>1000){dbgFps=dbgFr;dbgFr=0;dbgT0=now}
+  const p=players[0],inp=p?readInput(p.ctrl):null;dbgEl.textContent=`state=${state} mode=${mode} fps=${dbgFps} touch=${isTouch}\nlast ${dbgKey}\nheld=[${[...keys].join(',')}]\n`+(p?`p1 ctrl=${p.ctrl} x=${p.x|0} y=${p.y|0} stun=${p.stun.toFixed(1)} in=${inp.x},${inp.y}`:'')}addEventListener('blur',()=>keys.clear());
 addEventListener('blur',()=>keys.clear());
 const joy={on:false,x:0,y:0,id:null,ox:0,oy:0},touchFart={v:false};
 const isTouch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window)||navigator.maxTouchPoints>0;
@@ -631,7 +637,7 @@ function view(vx,vy,vw,vh,focus,t){
   cx.restore()}
 const zoomFor=(w,h)=>h>w*1.1?clamp(Math.min(w/400,h/600),.6,1.6):clamp(Math.min(w/760,h/470),.6,1.6);
 let lastT=performance.now();
-function frame(now){const dt=Math.min(.05,(now-lastT)/1000);lastT=now;const t=now/1000;
+function frame(now){try{dbgTick(now)}catch(e){}const dt=Math.min(.05,(now-lastT)/1000);lastT=now;const t=now/1000;
   cx.setTransform(DPR,0,0,DPR,0,0);
   if(state==='play'||state==='over'&&players.length){
     if(state==='play'){gt+=dt;for(const p of players){if(p.remote){const k=Math.min(1,dt*12);const ox=p.x;p.x+=(p.tx-p.x)*k;p.y+=(p.ty-p.y)*k;p.walk+=Math.abs(p.x-ox)*.08+(p.mv||0)*dt*.05;p.el+=p.res?0:dt}else updateP(p,dt)}
